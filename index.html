@@ -1,0 +1,2277 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Gemini Image Studio</title>
+
+    <!-- PWA & Mobile Installability Meta Tags -->
+    <meta id="themeColorMeta" name="theme-color" content="#09090b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gemini Studio">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="Gemini Image Studio">
+    <meta name="description" content="Installable, offline-capable Gemini & Vertex AI Image Studio supporting text prompts and structured JSON schemas.">
+
+    <!-- Inline SVG Favicon plus installable PWA manifest and home-screen icons -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='50%25' stop-color='%238b5cf6'/%3E%3Cstop offset='100%25' stop-color='%23d946ef'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l4.8 15.2L52 32l-15.2 4.8L32 52l-4.8-15.2L12 32l15.2-4.8z' fill='white'/%3E%3C/svg%3E">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        /* Prevents accidental dragging of images in WebKit/Chromium browsers */
+        .no-drag {
+            -webkit-user-drag: none;
+            user-select: none;
+        }
+        /* Safe-area padding for notched mobile devices in standalone PWA mode */
+        .safe-top {
+            padding-top: env(safe-area-inset-top, 0px);
+        }
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-sans antialiased transition-colors duration-200 overflow-x-hidden safe-bottom">
+
+    <!-- Sticky Glassmorphic Header -->
+    <header class="sticky top-0 z-30 safe-top backdrop-blur-xl bg-white/80 dark:bg-zinc-950/80 border-b border-slate-200/80 dark:border-zinc-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
+            <!-- Branding -->
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-lg font-bold tracking-tight truncate">Gemini Image Studio</h1>
+                    <p class="text-[11px] text-slate-500 dark:text-zinc-400 hidden sm:block truncate">Offline-Capable PWA · Text &amp; JSON Schema</p>
+                </div>
+            </div>
+
+            <!-- Right Controls: Online/Offline, Install, PWA Status, Provider+Model Pill, API Settings, Theme -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Live Online/Offline Indicator -->
+                <div
+                    id="networkBadge"
+                    title="Network connectivity status"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold"
+                >
+                    <span id="networkDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span id="networkLabel" class="hidden sm:inline">Online</span>
+                </div>
+
+                <!-- Conditional Install App Button (shown when beforeinstallprompt fires) -->
+                <button
+                    id="installAppBtn"
+                    type="button"
+                    title="Install Gemini Image Studio as an app"
+                    class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white text-xs font-semibold shadow-sm shadow-indigo-500/25 transition-all"
+                >
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>Install App</span>
+                </button>
+
+                <!-- PWA Status & Offline Modal Trigger -->
+                <button
+                    id="openPwaModalBtn"
+                    type="button"
+                    title="PWA readiness, offline storage & self-hosting files"
+                    aria-label="Open PWA and Offline settings"
+                    class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors text-xs font-medium"
+                >
+                    <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                    <span class="hidden md:inline">PWA</span>
+                </button>
+
+                <!-- Active Provider + Model Status Pill -->
+                <div class="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 max-w-[310px]">
+                    <span id="providerStatusDot" class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                    <span id="activeProviderBadge" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">AI Studio</span>
+                    <span class="text-slate-300 dark:text-zinc-700 shrink-0">/</span>
+                    <span id="activeModelBadge" class="text-xs font-mono font-medium text-slate-700 dark:text-zinc-300 truncate">gemini-2.5-flash-image-preview</span>
+                </div>
+
+                <!-- API Settings Button -->
+                <button
+                    id="openSettingsBtn"
+                    type="button"
+                    title="Configure API & Vertex AI Settings"
+                    aria-label="Open API Settings"
+                    class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors text-xs font-medium"
+                >
+                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span class="hidden sm:inline">API Settings</span>
+                </button>
+
+                <!-- Theme Toggle -->
+                <button
+                    id="themeToggleBtn"
+                    type="button"
+                    title="Toggle theme (Light/Dark)"
+                    aria-label="Toggle theme"
+                    class="p-2.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors"
+                >
+                    <svg class="w-4 h-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                    <svg class="w-4 h-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Area: Two-column layout (5/7 split on lg+), stacked on mobile -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT COLUMN: Prompt / JSON Schema & Controls -->
+            <section class="lg:col-span-5 flex flex-col gap-4 p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 shadow-sm">
+                <!-- Input Panel Header -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-semibold text-slate-800 dark:text-zinc-100">Prompt / JSON Schema</h2>
+                        <span id="inputModeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            Plain Text
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5">
+                        <button id="copyInputBtn" type="button" title="Copy input to clipboard" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors">Copy</button>
+                        <button id="formatJsonBtn" type="button" title="Format JSON or automatically repair broken JSON" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"><span>Format JSON</span></button>
+                        <button id="clearInputBtn" type="button" title="Clear input" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Resizable Textarea -->
+                <div class="relative flex flex-col">
+                    <label for="promptInput" class="sr-only">Enter prompt or JSON schema</label>
+                    <textarea
+                        id="promptInput"
+                        rows="14"
+                        spellcheck="false"
+                        placeholder="Describe your desired image in plain text or paste a structured JSON schema (also supports drag &amp; drop of .json/.txt files)..."
+                        class="w-full min-h-[280px] sm:min-h-[360px] lg:min-h-[420px] p-4 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-sm leading-relaxed text-slate-800 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 resize-y transition-all"
+                    ></textarea>
+
+                    <!-- JSON Syntax Error Hint Banner -->
+                    <p id="jsonErrorHint" class="hidden mt-2 px-3 py-2 rounded-lg text-xs font-mono text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 break-words"></p>
+
+                    <!-- Live Character & Line Counter -->
+                    <div class="mt-2 flex items-center justify-between text-xs text-slate-400 dark:text-zinc-500 px-1">
+                        <span id="charCount">0 characters · 0 lines</span>
+                        <span class="hidden sm:inline">Tip: <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-mono text-[10px]">Ctrl</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-mono text-[10px]">Enter</kbd></span>
+                    </div>
+                </div>
+
+                <!-- Sample Templates -->
+                <div class="pt-1">
+                    <p class="text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">Quick-start templates:</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="sampleTextBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-slate-700 dark:text-zinc-300 transition-colors">Sample: Text Prompt</button>
+                        <button id="sampleJsonBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-slate-700 dark:text-zinc-300 transition-colors">Sample: JSON Schema</button>
+                    </div>
+                </div>
+
+                <!-- Symmetrical Model Switcher -->
+                <div class="pt-1">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-medium text-slate-500 dark:text-zinc-400">Image Generation Model:</span>
+                    </div>
+                    <div id="modelSwitchGroup" role="radiogroup" aria-label="Select model" class="flex flex-col gap-1.5 p-1.5 rounded-xl bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <button type="button" role="radio" aria-checked="true" data-model="gemini-2.5-flash-image-preview" class="model-switch-btn flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm ring-1 ring-indigo-500/40">
+                            <span class="text-xs font-semibold flex items-center gap-2 shrink-0"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Gemini 2.5 Flash Preview</span>
+                            <span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">gemini-2.5-flash-image-preview</span>
+                        </button>
+                        <button type="button" role="radio" aria-checked="false" data-model="gemini-2.5-flash-image" class="model-switch-btn flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200">
+                            <span class="text-xs font-semibold flex items-center gap-2 shrink-0"><span class="w-2 h-2 rounded-full bg-sky-500"></span>Gemini 2.5 Flash</span>
+                            <span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">gemini-2.5-flash-image</span>
+                        </button>
+                        <button type="button" role="radio" aria-checked="false" data-model="gemini-3.1-flash-image" class="model-switch-btn flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200">
+                            <span class="text-xs font-semibold flex items-center gap-2 shrink-0"><span class="w-2 h-2 rounded-full bg-fuchsia-500"></span>Gemini 3.1 Flash</span>
+                            <span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">gemini-3.1-flash-image</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Generate & Cancel Buttons -->
+                <div class="mt-2 flex items-center gap-2">
+                    <button
+                        id="generateBtn"
+                        type="button"
+                        class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-500 hover:via-violet-500 hover:to-fuchsia-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2.5 transition-all"
+                    >
+                        <svg id="generateIcon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                        </svg>
+                        <svg id="generateSpinner" class="w-5 h-5 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span id="generateBtnText">Generate Image</span>
+                    </button>
+                    <button
+                        id="cancelGenerateBtn"
+                        type="button"
+                        title="Cancel ongoing generation"
+                        class="hidden py-3.5 px-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 font-semibold text-sm transition-colors shrink-0"
+                    >
+                        Cancel
+                    </button>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: Output Stage, Prompt Viewer & Offline IndexedDB History -->
+            <section class="lg:col-span-7 flex flex-col gap-4 p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 shadow-sm">
+                <!-- Output Header -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <h2 class="text-sm font-semibold text-slate-800 dark:text-zinc-100">Generated Image</h2>
+                        <span id="generationMeta" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 truncate max-w-full"></span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="fullscreenBtn" type="button" disabled title="View image in fullscreen" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                            </svg>
+                            <span class="hidden sm:inline">Fullscreen</span>
+                        </button>
+
+                        <button id="downloadBtn" type="button" disabled title="Download generated image" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm shadow-indigo-500/20 transition-colors">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            <span>Download Image</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4-State Output Stage -->
+                <div id="outputStage" class="relative min-h-[340px] sm:min-h-[440px] lg:min-h-[500px] rounded-2xl bg-slate-50 dark:bg-zinc-950 border-2 border-dashed border-slate-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden p-4 transition-colors">
+                    <!-- State 1: Empty / Ready -->
+                    <div id="emptyState" class="flex flex-col items-center justify-center text-center max-w-sm px-4 py-8">
+                        <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mb-4 text-slate-400 dark:text-zinc-500">
+                            <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-semibold text-slate-700 dark:text-zinc-200">Ready for your first image</h3>
+                        <p class="mt-1.5 text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                            Enter a text prompt or detailed JSON schema on the left and click <span class="font-medium text-indigo-600 dark:text-indigo-400">Generate Image</span>. Saved images persist offline in IndexedDB.
+                        </p>
+                    </div>
+
+                    <!-- State 2: Loading -->
+                    <div id="loadingState" class="hidden flex-col items-center justify-center text-center px-4 py-8">
+                        <div class="relative w-16 h-16 mb-5">
+                            <div class="absolute inset-0 rounded-full border-4 border-indigo-500/20"></div>
+                            <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-indigo-500 border-r-fuchsia-500 animate-spin"></div>
+                            <div class="absolute inset-3 rounded-full bg-gradient-to-tr from-indigo-500/20 to-fuchsia-500/20 animate-pulse"></div>
+                        </div>
+                        <p class="text-sm font-semibold text-slate-800 dark:text-zinc-100">Creating image…</p>
+                        <p id="loadingSubtext" class="mt-1 text-xs font-mono text-slate-500 dark:text-zinc-400">Requesting gemini-2.5-flash-image-preview</p>
+                    </div>
+
+                    <!-- State 3: Error -->
+                    <div id="errorState" class="hidden flex-col items-center justify-center text-center max-w-md px-4 py-8">
+                        <div class="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 flex items-center justify-center mb-4 text-rose-600 dark:text-rose-400">
+                            <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-semibold text-rose-700 dark:text-rose-400">Generation failed</h3>
+                        <p id="errorMessage" class="mt-2 text-xs text-slate-600 dark:text-zinc-300 leading-relaxed break-words"></p>
+                    </div>
+
+                    <!-- State 4: Result Image -->
+                    <div id="resultContainer" class="hidden w-full h-full items-center justify-center">
+                        <img id="outputImage" alt="Generated Image" draggable="false" class="no-drag max-w-full max-h-[600px] w-auto h-auto rounded-xl shadow-lg object-contain cursor-zoom-in transition-transform" />
+                    </div>
+                </div>
+
+                <!-- Optional Model Note -->
+                <div id="modelTextWrapper" class="hidden rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 p-3.5">
+                    <span class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">Model Note</span>
+                    <p id="modelTextOutput" class="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap break-words"></p>
+                </div>
+
+                <!-- Used Prompt Box -->
+                <div id="usedPromptWrapper" class="hidden rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Used Prompt</span>
+                            <span id="usedPromptMeta" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-200/80 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button id="togglePromptExpandBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 hover:bg-slate-200/60 dark:hover:bg-zinc-800 transition-colors">Expand</button>
+                            <button id="copyUsedPromptBtn" type="button" title="Copy prompt to clipboard" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">Copy</button>
+                            <button id="downloadPromptFileBtn" type="button" title="Save full prompt with matching filename as a .json or .txt file" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">As File</button>
+                            <button id="loadUsedPromptBtn" type="button" title="Load prompt back into the input field" class="px-2.5 py-1 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/70 dark:border-indigo-900/60 hover:bg-indigo-100 dark:hover:bg-indigo-950 transition-colors">Load into Editor</button>
+                        </div>
+                    </div>
+                    <pre id="usedPromptOutput" class="max-h-44 overflow-y-auto text-xs text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap break-words font-sans m-0 transition-all"></pre>
+                </div>
+
+                <!-- Persistent Session History (IndexedDB) -->
+                <div id="historySection" class="hidden pt-2 border-t border-slate-200 dark:border-zinc-800">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Saved History (Offline)</h3>
+                            <span id="historyCount" class="text-xs text-slate-400 dark:text-zinc-500">0 images</span>
+                        </div>
+                        <button id="clearHistoryBtn" type="button" class="text-xs font-medium text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors">Clear History</button>
+                    </div>
+                    <div id="historyGrid" class="flex items-center gap-3 overflow-x-auto pb-1.5 pt-1"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Fullscreen Lightbox Modal -->
+    <div id="lightboxModal" role="dialog" aria-modal="true" aria-label="Fullscreen preview" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8">
+        <button id="closeLightboxBtn" type="button" aria-label="Close fullscreen" class="absolute top-4 right-4 sm:top-6 sm:right-6 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition-colors">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+        <img id="lightboxImage" alt="Fullscreen view of the generated image" draggable="false" class="no-drag max-w-full max-h-[90vh] w-auto h-auto rounded-xl shadow-2xl object-contain" />
+    </div>
+
+    <!-- PWA & Offline Status Modal -->
+    <div id="pwaModal" role="dialog" aria-modal="true" aria-labelledby="pwaModalTitle" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="relative w-full max-w-xl rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden my-auto">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-zinc-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center text-white shadow-sm">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 id="pwaModalTitle" class="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100">PWA &amp; Offline Readiness</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Installable app status, offline storage &amp; self-hosting kit</p>
+                    </div>
+                </div>
+                <button id="closePwaModalBtn" type="button" aria-label="Close PWA modal" class="p-2 rounded-xl text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 sm:p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto">
+                <!-- Readiness Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Network</span>
+                        <span id="pwaStatusNetwork" class="mt-1 block text-xs font-semibold text-emerald-600 dark:text-emerald-400">Online</span>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Web App Manifest</span>
+                        <span id="pwaStatusManifest" class="mt-1 block text-xs font-semibold text-emerald-600 dark:text-emerald-400">Active (manifest.json)</span>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Service Worker</span>
+                        <span id="pwaStatusSw" class="mt-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">Checking…</span>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Install Status</span>
+                        <span id="pwaStatusInstall" class="mt-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300">Browser Mode</span>
+                    </div>
+                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+                        <div>
+                            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">IndexedDB Offline History</span>
+                            <span id="pwaStatusStorage" class="mt-1 block text-xs font-semibold text-slate-700 dark:text-zinc-200">0 images · 0 KB</span>
+                        </div>
+                        <button id="pwaModalInstallBtn" type="button" class="hidden px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors shrink-0">
+                            Install Now
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Self-Hosting Kit -->
+                <div class="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 flex flex-col gap-3">
+                    <div>
+                        <h3 class="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Hosted PWA Files</h3>
+                        <p class="mt-1 text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
+                            This site serves <code class="font-mono">manifest.json</code>, <code class="font-mono">sw.js</code>, and the PNG icons next to <code class="font-mono">index.html</code>. Install it from the browser, or download the same files to self-host on any HTTPS origin.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="downloadManifestBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download manifest.json
+                        </button>
+                        <button id="downloadSwBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download sw.js
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Install Instructions -->
+                <div class="flex flex-col gap-2.5 text-xs text-slate-600 dark:text-zinc-300">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">How to Install</h3>
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="font-semibold text-slate-800 dark:text-zinc-100">iOS (Safari):</span> Tap the <strong>Share</strong> button, scroll down, and tap <strong>Add to Home Screen</strong>.
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="font-semibold text-slate-800 dark:text-zinc-100">Android (Chrome / Edge):</span> Tap the browser menu (⋮) and choose <strong>Install app</strong> or tap the <strong>Install App</strong> button in the header.
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                        <span class="font-semibold text-slate-800 dark:text-zinc-100">Desktop (Chrome / Edge):</span> Click the install icon in the address bar or click <strong>Install App</strong> in the header.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- API & Vertex AI Settings Modal -->
+    <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="relative w-full max-w-xl rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden my-auto">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-zinc-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-900/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 id="settingsModalTitle" class="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100">API &amp; Vertex AI Settings</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Stored locally in your browser (localStorage)</p>
+                    </div>
+                </div>
+                <button id="closeSettingsBtn" type="button" aria-label="Close settings" class="p-2 rounded-xl text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 sm:p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto">
+                <!-- Provider Selector -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">API Provider</label>
+                    <div id="providerSwitchGroup" role="radiogroup" aria-label="Select API Provider" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button type="button" role="radio" aria-checked="false" data-provider="vertex_project" class="provider-switch-btn flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:border-indigo-400">
+                            <span class="text-xs font-semibold">Vertex AI (Project)</span>
+                            <span class="text-[11px] text-slate-500 dark:text-zinc-400">GCP Credits &amp; OAuth</span>
+                        </button>
+                        <button type="button" role="radio" aria-checked="false" data-provider="vertex_express" class="provider-switch-btn flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:border-indigo-400">
+                            <span class="text-xs font-semibold">Vertex Express</span>
+                            <span class="text-[11px] text-slate-500 dark:text-zinc-400">Vertex API Key</span>
+                        </button>
+                        <button type="button" role="radio" aria-checked="true" data-provider="ai_studio" class="provider-switch-btn flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 ring-1 ring-indigo-500/40">
+                            <span class="text-xs font-semibold">Google AI Studio</span>
+                            <span class="text-[11px] text-slate-500 dark:text-zinc-400">Gemini Developer API</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel A: Vertex AI (Project / OAuth) -->
+                <div id="panelVertexProject" class="hidden flex-col gap-4 p-4 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                    <div>
+                        <label for="vertexProjectIdInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">Google Cloud Project ID</label>
+                        <input id="vertexProjectIdInput" type="text" autocomplete="off" spellcheck="false" placeholder="my-gcp-project-id" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                    </div>
+
+                    <div>
+                        <label for="vertexLocationInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">Location / Region</label>
+                        <input id="vertexLocationInput" type="text" autocomplete="off" spellcheck="false" value="global" placeholder="global" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            <button type="button" data-location="global" class="location-chip px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 transition-colors">global</button>
+                            <button type="button" data-location="us-central1" class="location-chip px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 transition-colors">us-central1</button>
+                            <button type="button" data-location="europe-west4" class="location-chip px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 transition-colors">europe-west4</button>
+                            <button type="button" data-location="asia-northeast1" class="location-chip px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 transition-colors">asia-northeast1</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="vertexAccessTokenInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">OAuth 2.0 Bearer Token</label>
+                        <div class="relative flex items-center">
+                            <input id="vertexAccessTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="ya29.a0..." class="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                            <button type="button" data-toggle-secret="vertexAccessTokenInput" aria-label="Toggle token visibility" class="toggle-secret-btn absolute right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition-colors">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="mt-2.5 p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 flex flex-col gap-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <code class="text-[11px] font-mono text-indigo-700 dark:text-indigo-300 break-all">gcloud auth print-access-token</code>
+                                <button id="copyGcloudCmdBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors">Copy Command</button>
+                            </div>
+                            <p class="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">Run this command in your terminal to get a Bearer token for your Google Cloud project. Tokens expire after ~1 hour.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel B: Vertex AI Express Mode -->
+                <div id="panelVertexExpress" class="hidden flex-col gap-3 p-4 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                    <div>
+                        <label for="vertexExpressKeyInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">Vertex AI API Key</label>
+                        <div class="relative flex items-center">
+                            <input id="vertexExpressKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AQ.Ab8RN..." class="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                            <button type="button" data-toggle-secret="vertexExpressKeyInput" aria-label="Toggle API key visibility" class="toggle-secret-btn absolute right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition-colors">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-slate-500 dark:text-zinc-400">Uses <code class="font-mono">aiplatform.googleapis.com</code> with your Vertex AI Express Mode API key.</p>
+                    </div>
+                </div>
+
+                <!-- Panel C: Google AI Studio -->
+                <div id="panelAiStudio" class="flex flex-col gap-3 p-4 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                    <div>
+                        <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">Gemini API Key</label>
+                        <div class="relative flex items-center">
+                            <input id="geminiApiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy... (optional if runtime auto-injects)" class="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                            <button type="button" data-toggle-secret="geminiApiKeyInput" aria-label="Toggle API key visibility" class="toggle-secret-btn absolute right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition-colors">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-slate-500 dark:text-zinc-400">Uses <code class="font-mono">generativelanguage.googleapis.com</code>. Leave blank if your host environment injects a key automatically.</p>
+                    </div>
+                </div>
+
+                <!-- Optional Model Overrides -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200 dark:border-zinc-800">
+                    <div>
+                        <label for="customModelInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">Custom Image Model (Optional)</label>
+                        <input id="customModelInput" type="text" autocomplete="off" spellcheck="false" placeholder="Overrides model switcher" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                    </div>
+                    <div>
+                        <label for="repairModelInput" class="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1.5">JSON Repair Model</label>
+                        <input id="repairModelInput" type="text" autocomplete="off" spellcheck="false" value="gemini-2.5-flash" placeholder="gemini-2.5-flash" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-xs font-mono text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-zinc-950/60 border-t border-slate-200 dark:border-zinc-800">
+                <button id="clearCredentialsBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
+                    Clear Saved Credentials
+                </button>
+                <button id="saveSettingsBtn" type="button" class="px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-sm shadow-indigo-500/20 transition-colors">
+                    Save &amp; Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Stack -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * Gemini Image Studio (PWA) — Main Application Script
+         * Features:
+         * - Dynamic Web App Manifest & Canvas-generated 192x192 / 512x512 PNG icons
+         * - Service Worker registration with graceful standalone preview fallback
+         * - IndexedDB persistent offline history ("GeminiImageStudioDB")
+         * - Online/Offline awareness & install prompt handling
+         * - Vertex AI (Project/OAuth), Vertex Express, and Google AI Studio routing
+         * - 3-step JSON formatting & string-safe local + AI repair
+         */
+
+        const apiKey = "";
+        const AVAILABLE_MODELS = [
+            "gemini-2.5-flash-image-preview",
+            "gemini-2.5-flash-image",
+            "gemini-3.1-flash-image"
+        ];
+        const DEFAULT_REPAIR_MODEL = "gemini-2.5-flash";
+
+        const STORAGE_KEYS = {
+            theme: "gemini_image_studio_theme",
+            model: "gemini_image_studio_model",
+            draft: "gemini_image_studio_draft",
+            provider: "gemini_image_studio_provider",
+            vertexProjectId: "gemini_image_studio_vertex_project_id",
+            vertexLocation: "gemini_image_studio_vertex_location",
+            vertexAccessToken: "gemini_image_studio_vertex_access_token",
+            vertexExpressKey: "gemini_image_studio_vertex_express_key",
+            geminiApiKey: "gemini_image_studio_gemini_api_key",
+            customModel: "gemini_image_studio_custom_model",
+            repairModel: "gemini_image_studio_repair_model"
+        };
+
+        const PROVIDER_LABELS = {
+            vertex_project: "Vertex Project",
+            vertex_express: "Vertex Express",
+            ai_studio: "AI Studio"
+        };
+
+        const IDB_NAME = "GeminiImageStudioDB";
+        const IDB_VERSION = 1;
+        const IDB_STORE = "history";
+
+        // Safe localStorage wrappers
+        function storageGet(key) {
+            try { return window.localStorage.getItem(key); } catch { return null; }
+        }
+        function storageSet(key, value) {
+            try { window.localStorage.setItem(key, value); } catch {}
+        }
+        function storageRemove(key) {
+            try { window.localStorage.removeItem(key); } catch {}
+        }
+
+        function createFileStamp(date = new Date()) {
+            return [
+                date.getFullYear(),
+                String(date.getMonth() + 1).padStart(2, "0"),
+                String(date.getDate()).padStart(2, "0"),
+                "-",
+                String(date.getHours()).padStart(2, "0"),
+                String(date.getMinutes()).padStart(2, "0"),
+                String(date.getSeconds()).padStart(2, "0")
+            ].join("");
+        }
+
+        // Application State
+        const state = {
+            selectedModel: "gemini-2.5-flash-image-preview",
+            apiConfig: {
+                provider: "ai_studio",
+                vertexProjectId: "",
+                vertexLocation: "global",
+                vertexAccessToken: "",
+                vertexExpressKey: "",
+                geminiApiKey: "",
+                customModel: "",
+                repairModel: DEFAULT_REPAIR_MODEL
+            },
+            pwa: {
+                deferredPrompt: null,
+                isInstalled: false,
+                swStatus: "Checking…",
+                manifestReady: false,
+                icon192DataUrl: "",
+                icon512DataUrl: ""
+            },
+            isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
+            isGenerating: false,
+            isRepairingJson: false,
+            isPromptExpanded: false,
+            abortController: null,
+            currentImageDataUrl: null,
+            currentMimeType: "image/png",
+            currentItem: null,
+            history: []
+        };
+
+        // DOM References
+        const els = {
+            html: document.documentElement,
+            themeColorMeta: document.getElementById("themeColorMeta"),
+            themeToggleBtn: document.getElementById("themeToggleBtn"),
+            networkBadge: document.getElementById("networkBadge"),
+            networkDot: document.getElementById("networkDot"),
+            networkLabel: document.getElementById("networkLabel"),
+            installAppBtn: document.getElementById("installAppBtn"),
+            openPwaModalBtn: document.getElementById("openPwaModalBtn"),
+            openSettingsBtn: document.getElementById("openSettingsBtn"),
+            providerStatusDot: document.getElementById("providerStatusDot"),
+            activeProviderBadge: document.getElementById("activeProviderBadge"),
+            activeModelBadge: document.getElementById("activeModelBadge"),
+            modelSwitchButtons: document.querySelectorAll(".model-switch-btn"),
+
+            // PWA Modal
+            pwaModal: document.getElementById("pwaModal"),
+            closePwaModalBtn: document.getElementById("closePwaModalBtn"),
+            pwaStatusNetwork: document.getElementById("pwaStatusNetwork"),
+            pwaStatusManifest: document.getElementById("pwaStatusManifest"),
+            pwaStatusSw: document.getElementById("pwaStatusSw"),
+            pwaStatusInstall: document.getElementById("pwaStatusInstall"),
+            pwaStatusStorage: document.getElementById("pwaStatusStorage"),
+            pwaModalInstallBtn: document.getElementById("pwaModalInstallBtn"),
+            downloadManifestBtn: document.getElementById("downloadManifestBtn"),
+            downloadSwBtn: document.getElementById("downloadSwBtn"),
+
+            // Settings Modal
+            settingsModal: document.getElementById("settingsModal"),
+            closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+            providerSwitchButtons: document.querySelectorAll(".provider-switch-btn"),
+            panelVertexProject: document.getElementById("panelVertexProject"),
+            panelVertexExpress: document.getElementById("panelVertexExpress"),
+            panelAiStudio: document.getElementById("panelAiStudio"),
+            vertexProjectIdInput: document.getElementById("vertexProjectIdInput"),
+            vertexLocationInput: document.getElementById("vertexLocationInput"),
+            locationChips: document.querySelectorAll(".location-chip"),
+            vertexAccessTokenInput: document.getElementById("vertexAccessTokenInput"),
+            copyGcloudCmdBtn: document.getElementById("copyGcloudCmdBtn"),
+            vertexExpressKeyInput: document.getElementById("vertexExpressKeyInput"),
+            geminiApiKeyInput: document.getElementById("geminiApiKeyInput"),
+            customModelInput: document.getElementById("customModelInput"),
+            repairModelInput: document.getElementById("repairModelInput"),
+            toggleSecretButtons: document.querySelectorAll(".toggle-secret-btn"),
+            clearCredentialsBtn: document.getElementById("clearCredentialsBtn"),
+            saveSettingsBtn: document.getElementById("saveSettingsBtn"),
+
+            // Editor & Controls
+            promptInput: document.getElementById("promptInput"),
+            inputModeBadge: document.getElementById("inputModeBadge"),
+            jsonErrorHint: document.getElementById("jsonErrorHint"),
+            charCount: document.getElementById("charCount"),
+            copyInputBtn: document.getElementById("copyInputBtn"),
+            formatJsonBtn: document.getElementById("formatJsonBtn"),
+            clearInputBtn: document.getElementById("clearInputBtn"),
+            sampleTextBtn: document.getElementById("sampleTextBtn"),
+            sampleJsonBtn: document.getElementById("sampleJsonBtn"),
+            generateBtn: document.getElementById("generateBtn"),
+            cancelGenerateBtn: document.getElementById("cancelGenerateBtn"),
+            generateIcon: document.getElementById("generateIcon"),
+            generateSpinner: document.getElementById("generateSpinner"),
+            generateBtnText: document.getElementById("generateBtnText"),
+
+            // Output & History
+            outputStage: document.getElementById("outputStage"),
+            emptyState: document.getElementById("emptyState"),
+            loadingState: document.getElementById("loadingState"),
+            loadingSubtext: document.getElementById("loadingSubtext"),
+            errorState: document.getElementById("errorState"),
+            errorMessage: document.getElementById("errorMessage"),
+            resultContainer: document.getElementById("resultContainer"),
+            outputImage: document.getElementById("outputImage"),
+            modelTextWrapper: document.getElementById("modelTextWrapper"),
+            modelTextOutput: document.getElementById("modelTextOutput"),
+            usedPromptWrapper: document.getElementById("usedPromptWrapper"),
+            usedPromptMeta: document.getElementById("usedPromptMeta"),
+            usedPromptOutput: document.getElementById("usedPromptOutput"),
+            togglePromptExpandBtn: document.getElementById("togglePromptExpandBtn"),
+            copyUsedPromptBtn: document.getElementById("copyUsedPromptBtn"),
+            downloadPromptFileBtn: document.getElementById("downloadPromptFileBtn"),
+            loadUsedPromptBtn: document.getElementById("loadUsedPromptBtn"),
+            generationMeta: document.getElementById("generationMeta"),
+            downloadBtn: document.getElementById("downloadBtn"),
+            fullscreenBtn: document.getElementById("fullscreenBtn"),
+            historySection: document.getElementById("historySection"),
+            historyCount: document.getElementById("historyCount"),
+            clearHistoryBtn: document.getElementById("clearHistoryBtn"),
+            historyGrid: document.getElementById("historyGrid"),
+            lightboxModal: document.getElementById("lightboxModal"),
+            lightboxImage: document.getElementById("lightboxImage"),
+            closeLightboxBtn: document.getElementById("closeLightboxBtn"),
+            toastContainer: document.getElementById("toastContainer")
+        };
+
+        const SAMPLE_TEXT = "A futuristic, light-flooded library in the clouds at sunset, floating bookshelves made of light oak wood, warm golden sunbeams, ultra-detailed architectural photography, 8k, cinematic lighting.";
+        const SAMPLE_JSON = JSON.stringify({
+            scene: {
+                subject: "Minimalist product photo of a matte black brushed aluminum espresso machine",
+                environment: "Modern Scandinavian kitchen with a light travertine countertop",
+                props: ["Ceramic espresso cup with fresh crema", "scattered roasted coffee beans", "small glass vase with a eucalyptus branch"]
+            },
+            lighting: {
+                type: "Soft natural side light through a large window",
+                mood: "Warm, inviting, refined",
+                shadows: "Gentle, defined shadows"
+            },
+            camera: {
+                lens: "85mm f/1.8",
+                angle: "Slightly elevated eye-level perspective",
+                depth_of_field: "Shallow depth of field with creamy background bokeh"
+            },
+            style: {
+                aesthetic: "Editorial Commercial Photography",
+                color_palette: ["Matte Black", "Warm Beige", "Cream White", "Sage Green"],
+                quality: "Photorealistic, razor-sharp textures"
+            }
+        }, null, 2);
+
+        function on(el, eventName, handler) {
+            if (el && typeof el.addEventListener === "function") el.addEventListener(eventName, handler);
+        }
+
+        // =====================================================================
+        // 1. PWA: DYNAMIC CANVAS ICONS, MANIFEST BLOB, SERVICE WORKER & INSTALL
+        // =====================================================================
+
+        /**
+         * Generates a crisp PNG icon on an offscreen HTML5 Canvas:
+         * indigo-violet-fuchsia gradient rounded square with a clean white sparkle icon.
+         */
+        function generateAppIconDataUrl(size) {
+            const canvas = document.createElement("canvas");
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return "";
+
+            const radius = size * 0.22;
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, "#6366f1");
+            grad.addColorStop(0.5, "#8b5cf6");
+            grad.addColorStop(1, "#d946ef");
+
+            // Rounded rectangle background
+            ctx.beginPath();
+            ctx.moveTo(radius, 0);
+            ctx.lineTo(size - radius, 0);
+            ctx.quadraticCurveTo(size, 0, size, radius);
+            ctx.lineTo(size, size - radius);
+            ctx.quadraticCurveTo(size, size, size - radius, size);
+            ctx.lineTo(radius, size);
+            ctx.quadraticCurveTo(0, size, 0, size - radius);
+            ctx.lineTo(0, radius);
+            ctx.quadraticCurveTo(0, 0, radius, 0);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Clean white 4-point sparkle star in center
+            const cx = size / 2;
+            const cy = size / 2;
+            const outer = size * 0.32;
+            const inner = size * 0.095;
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - outer);
+            ctx.quadraticCurveTo(cx + inner * 0.35, cy - inner * 0.35, cx + outer, cy);
+            ctx.quadraticCurveTo(cx + inner * 0.35, cy + inner * 0.35, cx, cy + outer);
+            ctx.quadraticCurveTo(cx - inner * 0.35, cy + inner * 0.35, cx - outer, cy);
+            ctx.quadraticCurveTo(cx - inner * 0.35, cy - inner * 0.35, cx, cy - outer);
+            ctx.closePath();
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+
+            // Small accent sparkle top-right
+            const sx = size * 0.74;
+            const sy = size * 0.26;
+            const so = size * 0.085;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - so);
+            ctx.quadraticCurveTo(sx, sy, sx + so, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy + so);
+            ctx.quadraticCurveTo(sx, sy, sx - so, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy - so);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(255,255,255,0.9)";
+            ctx.fill();
+
+            return canvas.toDataURL("image/png");
+        }
+
+        function buildManifestObject(forDownload = false) {
+            const isDark = els.html.classList.contains("dark");
+            const themeColor = isDark ? "#09090b" : "#f8fafc";
+            return {
+                name: "Gemini Image Studio",
+                short_name: "Gemini Studio",
+                description: "Offline-capable Gemini & Vertex AI Image Studio for text prompts and structured JSON schemas.",
+                start_url: "./",
+                scope: "./",
+                display: "standalone",
+                orientation: "any",
+                theme_color: themeColor,
+                background_color: themeColor,
+                icons: forDownload
+                    ? [
+                        { src: state.pwa.icon192DataUrl || "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                        { src: state.pwa.icon512DataUrl || "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    ]
+                    : [
+                        { src: state.pwa.icon192DataUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                        { src: state.pwa.icon512DataUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    ]
+            };
+        }
+
+        function attachDynamicManifest() {
+            try {
+                if (!state.pwa.icon192DataUrl) {
+                    state.pwa.icon192DataUrl = generateAppIconDataUrl(192);
+                    state.pwa.icon512DataUrl = generateAppIconDataUrl(512);
+                }
+                const manifestLink = document.querySelector('link[rel="manifest"]');
+                state.pwa.manifestReady = Boolean(manifestLink && manifestLink.getAttribute("href"));
+            } catch {
+                state.pwa.manifestReady = false;
+            }
+        }
+
+        function updateThemeColorMeta() {
+            const isDark = els.html.classList.contains("dark");
+            if (els.themeColorMeta) {
+                els.themeColorMeta.setAttribute("content", isDark ? "#09090b" : "#f8fafc");
+            }
+        }
+
+        /**
+         * Registers ./sw.js on load with graceful fallback for standalone/sandboxed previews.
+         */
+        async function registerServiceWorker() {
+            if (!("serviceWorker" in navigator)) {
+                state.pwa.swStatus = "Unsupported in this browser";
+                updatePwaModalUI();
+                return;
+            }
+            try {
+                const reg = await navigator.serviceWorker.register("./sw.js");
+                const mark = () => {
+                    const worker = reg.active;
+                    state.pwa.swStatus = worker && worker.state === "activated"
+                        ? "Active (Offline Ready)"
+                        : "Registered (./sw.js)";
+                    updatePwaModalUI();
+                };
+                mark();
+                const pending = reg.installing || reg.waiting;
+                if (pending) pending.addEventListener("statechange", mark);
+            } catch {
+                state.pwa.swStatus = "Standalone Preview Mode";
+                updatePwaModalUI();
+            }
+        }
+
+        function detectStandaloneMode() {
+            const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+            state.pwa.isInstalled = isStandalone;
+        }
+
+        async function triggerInstallPrompt() {
+            if (!state.pwa.deferredPrompt) {
+                togglePwaModal(true);
+                return;
+            }
+            state.pwa.deferredPrompt.prompt();
+            const choice = await state.pwa.deferredPrompt.userChoice;
+            if (choice?.outcome === "accepted") {
+                showToast("Installing Gemini Image Studio…", "success");
+            }
+            state.pwa.deferredPrompt = null;
+            updateInstallButtons();
+            updatePwaModalUI();
+        }
+
+        function updateInstallButtons() {
+            const canInstall = Boolean(state.pwa.deferredPrompt) && !state.pwa.isInstalled;
+            if (els.installAppBtn) {
+                els.installAppBtn.classList.toggle("hidden", !canInstall);
+                els.installAppBtn.classList.toggle("inline-flex", canInstall);
+            }
+            if (els.pwaModalInstallBtn) {
+                els.pwaModalInstallBtn.classList.toggle("hidden", !canInstall);
+            }
+        }
+
+        function updateNetworkUI(announce = false) {
+            state.isOnline = navigator.onLine;
+            if (els.networkBadge && els.networkDot && els.networkLabel) {
+                if (state.isOnline) {
+                    els.networkBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold";
+                    els.networkDot.className = "w-2 h-2 rounded-full bg-emerald-500 shrink-0";
+                    els.networkLabel.textContent = "Online";
+                } else {
+                    els.networkBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 text-[11px] font-semibold";
+                    els.networkDot.className = "w-2 h-2 rounded-full bg-amber-500 shrink-0";
+                    els.networkLabel.textContent = "Offline";
+                }
+            }
+            updatePwaModalUI();
+            if (announce) {
+                showToast(
+                    state.isOnline
+                        ? "Back online — image generation is available."
+                        : "You are offline — saved history & local JSON tools remain available.",
+                    state.isOnline ? "success" : "info"
+                );
+            }
+        }
+
+        function estimateHistoryBytes() {
+            let total = 0;
+            for (const item of state.history) {
+                total += (item.dataUrl?.length || 0) * 0.75;
+                total += (item.prompt?.length || 0) * 2;
+            }
+            return total;
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return `${Math.round(bytes)} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function updatePwaModalUI() {
+            if (els.pwaStatusNetwork) {
+                els.pwaStatusNetwork.textContent = state.isOnline ? "Online" : "Offline (Local Mode)";
+                els.pwaStatusNetwork.className = `mt-1 block text-xs font-semibold ${state.isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`;
+            }
+            if (els.pwaStatusManifest) {
+                els.pwaStatusManifest.textContent = state.pwa.manifestReady ? "Active (manifest.json)" : "Unavailable";
+            }
+            if (els.pwaStatusSw) {
+                els.pwaStatusSw.textContent = state.pwa.swStatus;
+            }
+            if (els.pwaStatusInstall) {
+                if (state.pwa.isInstalled) {
+                    els.pwaStatusInstall.textContent = "Installed (Standalone)";
+                    els.pwaStatusInstall.className = "mt-1 block text-xs font-semibold text-emerald-600 dark:text-emerald-400";
+                } else if (state.pwa.deferredPrompt) {
+                    els.pwaStatusInstall.textContent = "Ready to Install";
+                    els.pwaStatusInstall.className = "mt-1 block text-xs font-semibold text-indigo-600 dark:text-indigo-400";
+                } else {
+                    els.pwaStatusInstall.textContent = "Browser Mode";
+                    els.pwaStatusInstall.className = "mt-1 block text-xs font-semibold text-slate-700 dark:text-zinc-300";
+                }
+            }
+            if (els.pwaStatusStorage) {
+                const count = state.history.length;
+                const sizeStr = formatBytes(estimateHistoryBytes());
+                els.pwaStatusStorage.textContent = `${count} ${count === 1 ? "image" : "images"} · ~${sizeStr}`;
+            }
+            updateInstallButtons();
+        }
+
+        function togglePwaModal(show) {
+            if (!els.pwaModal) return;
+            if (show) {
+                updatePwaModalUI();
+                els.pwaModal.classList.remove("hidden");
+            } else {
+                els.pwaModal.classList.add("hidden");
+            }
+        }
+
+        function downloadTextFile(filename, content, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
+        async function downloadHostedFile(path, filename, fallbackText, mimeType) {
+            try {
+                const response = await fetch(path);
+                if (!response.ok) throw new Error("missing");
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+            } catch {
+                downloadTextFile(filename, fallbackText, mimeType);
+            }
+        }
+
+        function downloadStandaloneManifest() {
+            const fallback = JSON.stringify(buildManifestObject(true), null, 2);
+            downloadHostedFile("manifest.json", "manifest.json", fallback, "application/manifest+json;charset=utf-8");
+            showToast("manifest.json downloaded.", "success");
+        }
+
+        function downloadStandaloneServiceWorker() {
+            downloadHostedFile("sw.js", "sw.js", "/* Service worker is served as sw.js next to index.html. */\n", "application/javascript;charset=utf-8");
+            showToast("sw.js downloaded.", "success");
+        }
+
+        // =====================================================================
+        // 2. INDEXEDDB PERSISTENT OFFLINE HISTORY
+        // =====================================================================
+
+        function openHistoryDB() {
+            return new Promise((resolve, reject) => {
+                if (!("indexedDB" in window)) {
+                    reject(new Error("IndexedDB not supported"));
+                    return;
+                }
+                const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(IDB_STORE)) {
+                        db.createObjectStore(IDB_STORE, { keyPath: "id" });
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbGetAllHistory() {
+            try {
+                const db = await openHistoryDB();
+                return await new Promise((resolve, reject) => {
+                    const tx = db.transaction(IDB_STORE, "readonly");
+                    const store = tx.objectStore(IDB_STORE);
+                    const req = store.getAll();
+                    req.onsuccess = () => {
+                        const items = (req.result || []).map((item) => ({
+                            ...item,
+                            timestamp: item.timestamp ? new Date(item.timestamp) : new Date(item.id)
+                        }));
+                        items.sort((a, b) => b.id - a.id);
+                        resolve(items);
+                    };
+                    req.onerror = () => reject(req.error);
+                });
+            } catch {
+                return [];
+            }
+        }
+
+        async function dbPutHistoryItem(item) {
+            try {
+                const db = await openHistoryDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(IDB_STORE, "readwrite");
+                    tx.objectStore(IDB_STORE).put({
+                        ...item,
+                        timestamp: item.timestamp instanceof Date ? item.timestamp.toISOString() : item.timestamp
+                    });
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch {
+                // Non-fatal fallback
+            }
+        }
+
+        async function dbDeleteHistoryItem(id) {
+            try {
+                const db = await openHistoryDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(IDB_STORE, "readwrite");
+                    tx.objectStore(IDB_STORE).delete(id);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch {}
+        }
+
+        async function dbClearHistory() {
+            try {
+                const db = await openHistoryDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(IDB_STORE, "readwrite");
+                    tx.objectStore(IDB_STORE).clear();
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch {}
+        }
+
+        // =====================================================================
+        // 3. API & VERTEX AI CONFIGURATION & ROUTING
+        // =====================================================================
+
+        function getEffectiveImageModel() {
+            return state.apiConfig.customModel.trim() || state.selectedModel;
+        }
+
+        function getEffectiveRepairModel() {
+            return state.apiConfig.repairModel.trim() || DEFAULT_REPAIR_MODEL;
+        }
+
+        function getMissingCredentialsMessage() {
+            const cfg = state.apiConfig;
+            if (cfg.provider === "vertex_project") {
+                if (!cfg.vertexProjectId.trim()) return "Please enter your Google Cloud Project ID in API Settings.";
+                if (!cfg.vertexLocation.trim()) return "Please enter a Vertex AI Location/Region in API Settings.";
+                if (!cfg.vertexAccessToken.trim()) return "Please enter your OAuth 2.0 Bearer Token in API Settings.";
+            } else if (cfg.provider === "vertex_express") {
+                if (!cfg.vertexExpressKey.trim()) return "Please enter your Vertex AI API Key in API Settings.";
+            }
+            return null;
+        }
+
+        function isProviderConfigured() {
+            const cfg = state.apiConfig;
+            if (cfg.provider === "vertex_project") {
+                return Boolean(cfg.vertexProjectId.trim() && cfg.vertexLocation.trim() && cfg.vertexAccessToken.trim());
+            }
+            if (cfg.provider === "vertex_express") {
+                return Boolean(cfg.vertexExpressKey.trim());
+            }
+            return Boolean(cfg.geminiApiKey.trim() || apiKey);
+        }
+
+        function updateHeaderStatus() {
+            const effectiveModel = getEffectiveImageModel();
+            if (els.activeModelBadge) els.activeModelBadge.textContent = effectiveModel;
+            if (els.loadingSubtext) els.loadingSubtext.textContent = `Requesting ${effectiveModel}`;
+            if (els.activeProviderBadge) {
+                els.activeProviderBadge.textContent = PROVIDER_LABELS[state.apiConfig.provider] || "AI Studio";
+            }
+            if (els.providerStatusDot) {
+                const configured = isProviderConfigured();
+                els.providerStatusDot.className = `w-2 h-2 rounded-full shrink-0 ${configured ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`;
+                els.providerStatusDot.title = configured ? "Credentials configured" : "Credentials missing or using runtime default";
+            }
+        }
+
+        /**
+         * Unified request builder for Vertex AI (Project/OAuth), Vertex Express, and Google AI Studio.
+         */
+        function buildApiRequest(modelName) {
+            const cfg = state.apiConfig;
+            const encodedModel = encodeURIComponent(modelName);
+
+            if (cfg.provider === "vertex_project") {
+                const projectId = encodeURIComponent(cfg.vertexProjectId.trim());
+                const loc = (cfg.vertexLocation.trim() || "global");
+                const host = loc === "global" ? "aiplatform.googleapis.com" : `${loc}-aiplatform.googleapis.com`;
+                return {
+                    url: `https://${host}/v1/projects/${projectId}/locations/${encodeURIComponent(loc)}/publishers/google/models/${encodedModel}:generateContent`,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${cfg.vertexAccessToken.trim()}`
+                    }
+                };
+            }
+
+            if (cfg.provider === "vertex_express") {
+                return {
+                    url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodedModel}:generateContent`,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": cfg.vertexExpressKey.trim()
+                    }
+                };
+            }
+
+            const key = cfg.geminiApiKey.trim() || apiKey;
+            return {
+                url: `https://generativelanguage.googleapis.com/v1beta/models/${encodedModel}:generateContent?key=${encodeURIComponent(key)}`,
+                headers: { "Content-Type": "application/json" }
+            };
+        }
+
+        function setProviderUI(provider) {
+            els.providerSwitchButtons.forEach((btn) => {
+                const isSelected = btn.dataset.provider === provider;
+                btn.setAttribute("aria-checked", String(isSelected));
+                if (isSelected) {
+                    btn.className = "provider-switch-btn flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 ring-1 ring-indigo-500/40";
+                } else {
+                    btn.className = "provider-switch-btn flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:border-indigo-400";
+                }
+            });
+
+            const panels = {
+                vertex_project: els.panelVertexProject,
+                vertex_express: els.panelVertexExpress,
+                ai_studio: els.panelAiStudio
+            };
+            Object.entries(panels).forEach(([key, panel]) => {
+                if (!panel) return;
+                if (key === provider) {
+                    panel.classList.remove("hidden");
+                    panel.classList.add("flex");
+                } else {
+                    panel.classList.add("hidden");
+                    panel.classList.remove("flex");
+                }
+            });
+        }
+
+        function populateSettingsForm() {
+            const cfg = state.apiConfig;
+            setProviderUI(cfg.provider);
+            if (els.vertexProjectIdInput) els.vertexProjectIdInput.value = cfg.vertexProjectId;
+            if (els.vertexLocationInput) els.vertexLocationInput.value = cfg.vertexLocation || "global";
+            if (els.vertexAccessTokenInput) els.vertexAccessTokenInput.value = cfg.vertexAccessToken;
+            if (els.vertexExpressKeyInput) els.vertexExpressKeyInput.value = cfg.vertexExpressKey;
+            if (els.geminiApiKeyInput) els.geminiApiKeyInput.value = cfg.geminiApiKey;
+            if (els.customModelInput) els.customModelInput.value = cfg.customModel;
+            if (els.repairModelInput) els.repairModelInput.value = cfg.repairModel || DEFAULT_REPAIR_MODEL;
+        }
+
+        function toggleSettingsModal(show) {
+            if (!els.settingsModal) return;
+            if (show) {
+                populateSettingsForm();
+                els.settingsModal.classList.remove("hidden");
+            } else {
+                els.settingsModal.classList.add("hidden");
+            }
+        }
+
+        function saveApiSettings() {
+            const activeBtn = Array.from(els.providerSwitchButtons).find(b => b.getAttribute("aria-checked") === "true");
+            const provider = activeBtn?.dataset.provider || "ai_studio";
+
+            state.apiConfig = {
+                provider,
+                vertexProjectId: (els.vertexProjectIdInput?.value || "").trim(),
+                vertexLocation: (els.vertexLocationInput?.value || "global").trim() || "global",
+                vertexAccessToken: (els.vertexAccessTokenInput?.value || "").trim(),
+                vertexExpressKey: (els.vertexExpressKeyInput?.value || "").trim(),
+                geminiApiKey: (els.geminiApiKeyInput?.value || "").trim(),
+                customModel: (els.customModelInput?.value || "").trim(),
+                repairModel: (els.repairModelInput?.value || DEFAULT_REPAIR_MODEL).trim() || DEFAULT_REPAIR_MODEL
+            };
+
+            storageSet(STORAGE_KEYS.provider, state.apiConfig.provider);
+            storageSet(STORAGE_KEYS.vertexProjectId, state.apiConfig.vertexProjectId);
+            storageSet(STORAGE_KEYS.vertexLocation, state.apiConfig.vertexLocation);
+            storageSet(STORAGE_KEYS.vertexAccessToken, state.apiConfig.vertexAccessToken);
+            storageSet(STORAGE_KEYS.vertexExpressKey, state.apiConfig.vertexExpressKey);
+            storageSet(STORAGE_KEYS.geminiApiKey, state.apiConfig.geminiApiKey);
+            storageSet(STORAGE_KEYS.customModel, state.apiConfig.customModel);
+            storageSet(STORAGE_KEYS.repairModel, state.apiConfig.repairModel);
+
+            updateHeaderStatus();
+            toggleSettingsModal(false);
+            showToast(`API settings saved (${PROVIDER_LABELS[provider]}).`, "success");
+        }
+
+        function clearSavedCredentials() {
+            state.apiConfig.vertexProjectId = "";
+            state.apiConfig.vertexLocation = "global";
+            state.apiConfig.vertexAccessToken = "";
+            state.apiConfig.vertexExpressKey = "";
+            state.apiConfig.geminiApiKey = "";
+            state.apiConfig.customModel = "";
+            state.apiConfig.repairModel = DEFAULT_REPAIR_MODEL;
+
+            [
+                STORAGE_KEYS.vertexProjectId,
+                STORAGE_KEYS.vertexLocation,
+                STORAGE_KEYS.vertexAccessToken,
+                STORAGE_KEYS.vertexExpressKey,
+                STORAGE_KEYS.geminiApiKey,
+                STORAGE_KEYS.customModel,
+                STORAGE_KEYS.repairModel
+            ].forEach(storageRemove);
+
+            populateSettingsForm();
+            updateHeaderStatus();
+            showToast("Saved credentials cleared.", "info");
+        }
+
+        // =====================================================================
+        // 4. EDITOR, JSON VALIDATION & 3-STEP REPAIR
+        // =====================================================================
+
+        function setSelectedModel(modelName, silent = false) {
+            if (!AVAILABLE_MODELS.includes(modelName)) return;
+            state.selectedModel = modelName;
+            storageSet(STORAGE_KEYS.model, modelName);
+            updateHeaderStatus();
+            els.modelSwitchButtons.forEach((btn) => {
+                const isSelected = btn.dataset.model === modelName;
+                btn.setAttribute("aria-checked", String(isSelected));
+                if (isSelected) {
+                    btn.className = "model-switch-btn flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm ring-1 ring-indigo-500/40";
+                } else {
+                    btn.className = "model-switch-btn flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200";
+                }
+            });
+            if (!silent) showToast(`Model switched: ${modelName}`, "info");
+        }
+
+        function showToast(message, type = "info") {
+            if (!els.toastContainer) return;
+            const colors = {
+                success: "bg-emerald-600 text-white border-emerald-500",
+                error: "bg-rose-600 text-white border-rose-500",
+                info: "bg-slate-900 dark:bg-zinc-800 text-white border-slate-700 dark:border-zinc-700"
+            };
+            const toast = document.createElement("div");
+            toast.className = `pointer-events-auto max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            els.toastContainer.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove("opacity-0", "translate-y-2"));
+            setTimeout(() => {
+                toast.classList.add("opacity-0", "translate-y-2");
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        let draftSaveTimer = null;
+        function scheduleDraftSave(value) {
+            clearTimeout(draftSaveTimer);
+            draftSaveTimer = setTimeout(() => {
+                if (value.length <= 500000) storageSet(STORAGE_KEYS.draft, value);
+            }, 350);
+        }
+
+        function analyzeInput() {
+            if (!els.promptInput) return;
+            const value = els.promptInput.value;
+            const trimmed = value.trim();
+            const lines = value.length === 0 ? 0 : value.split(/\r\n|\r|\n/).length;
+
+            if (els.charCount) {
+                els.charCount.textContent = `${value.length.toLocaleString("en-US")} ${value.length === 1 ? "character" : "characters"} · ${lines.toLocaleString("en-US")} ${lines === 1 ? "line" : "lines"}`;
+            }
+            scheduleDraftSave(value);
+
+            const formatLabel = els.formatJsonBtn?.querySelector("span") || els.formatJsonBtn;
+            const fencePrefix = "\x60\x60\x60";
+
+            if (!trimmed) {
+                els.inputModeBadge.textContent = "Plain Text";
+                els.inputModeBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300";
+                els.promptInput.classList.remove("font-mono");
+                els.jsonErrorHint.classList.add("hidden");
+                els.jsonErrorHint.textContent = "";
+                if (formatLabel) formatLabel.textContent = "Format JSON";
+                return;
+            }
+
+            const looksLikeJson = /^[\{\[]/.test(trimmed) || trimmed.startsWith(fencePrefix);
+            if (looksLikeJson) {
+                els.promptInput.classList.add("font-mono");
+                try {
+                    JSON.parse(trimmed);
+                    els.inputModeBadge.textContent = "Valid JSON";
+                    els.inputModeBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400";
+                    els.jsonErrorHint.classList.add("hidden");
+                    els.jsonErrorHint.textContent = "";
+                    if (formatLabel) formatLabel.textContent = "Format JSON";
+                } catch (err) {
+                    els.inputModeBadge.textContent = "JSON Error";
+                    els.inputModeBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400";
+                    els.jsonErrorHint.textContent = `JSON syntax error: ${err.message}`;
+                    els.jsonErrorHint.classList.remove("hidden");
+                    if (formatLabel) formatLabel.textContent = "Repair JSON";
+                }
+            } else {
+                els.promptInput.classList.remove("font-mono");
+                els.inputModeBadge.textContent = "Plain Text";
+                els.inputModeBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300";
+                els.jsonErrorHint.classList.add("hidden");
+                els.jsonErrorHint.textContent = "";
+                if (formatLabel) formatLabel.textContent = "Format JSON";
+            }
+        }
+
+        function setOutputView(view) {
+            const views = { empty: els.emptyState, loading: els.loadingState, error: els.errorState, result: els.resultContainer };
+            Object.entries(views).forEach(([key, el]) => {
+                if (!el) return;
+                if (key === view) { el.classList.remove("hidden"); el.classList.add("flex"); }
+                else { el.classList.add("hidden"); el.classList.remove("flex"); }
+            });
+            if (els.outputStage) {
+                if (view === "result") { els.outputStage.classList.remove("border-dashed"); els.outputStage.classList.add("border-solid"); }
+                else { els.outputStage.classList.add("border-dashed"); els.outputStage.classList.remove("border-solid"); }
+            }
+        }
+
+        function waitWithAbort(ms, signal) {
+            return new Promise((resolve, reject) => {
+                if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
+                const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+                function onAbort() { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); }
+                signal?.addEventListener("abort", onAbort, { once: true });
+            });
+        }
+
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            let delay = 1000;
+            const signal = options?.signal;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response;
+                    const retryable = response.status === 429 || response.status >= 500;
+                    let errorDetail = `HTTP ${response.status}`;
+                    try {
+                        const errJson = await response.json();
+                        errorDetail = errJson?.error?.message || errorDetail;
+                    } catch {}
+                    if (!retryable || attempt === maxRetries) throw new Error(errorDetail);
+                } catch (err) {
+                    if (err?.name === "AbortError" || signal?.aborted) throw err;
+                    if (attempt === maxRetries) throw err;
+                }
+                await waitWithAbort(delay, signal);
+                delay *= 2;
+            }
+        }
+
+        function attemptLocalJsonRepair(raw) {
+            let text = raw.trim();
+            text = text.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
+            text = text.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+            const tokens = [];
+            let codeBuf = "";
+            let i = 0;
+            const flushCode = () => { if (codeBuf.length > 0) { tokens.push({ type: "code", value: codeBuf }); codeBuf = ""; } };
+            while (i < text.length) {
+                const ch = text[i];
+                if (ch === '"') {
+                    flushCode();
+                    let str = '"'; i++; let escaped = false;
+                    while (i < text.length) {
+                        const c = text[i];
+                        if (escaped) { str += c; escaped = false; }
+                        else if (c === "\\") { str += c; escaped = true; }
+                        else if (c === '"') { str += '"'; i++; break; }
+                        else if (c === "\n") { str += "\\n"; }
+                        else if (c === "\r") { str += "\\r"; }
+                        else if (c === "\t") { str += "\\t"; }
+                        else { str += c; }
+                        i++;
+                    }
+                    if (!str.endsWith('"') || str.length === 1) str += '"';
+                    tokens.push({ type: "str", value: str });
+                    continue;
+                }
+                if (ch === "'") {
+                    flushCode();
+                    let str = '"'; i++; let escaped = false;
+                    while (i < text.length) {
+                        const c = text[i];
+                        if (escaped) { str += c === "'" ? "'" : "\\" + c; escaped = false; }
+                        else if (c === "\\") { escaped = true; }
+                        else if (c === "'") { i++; break; }
+                        else if (c === '"') { str += '\\"'; }
+                        else if (c === "\n") { str += "\\n"; }
+                        else if (c === "\r") { str += "\\r"; }
+                        else if (c === "\t") { str += "\\t"; }
+                        else { str += c; }
+                        i++;
+                    }
+                    str += '"';
+                    tokens.push({ type: "str", value: str });
+                    continue;
+                }
+                if (ch === "/" && text[i + 1] === "/") { i += 2; while (i < text.length && text[i] !== "\n") i++; continue; }
+                if (ch === "/" && text[i + 1] === "*") { i += 2; while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++; i += 2; continue; }
+                codeBuf += ch; i++;
+            }
+            flushCode();
+            const cleanedTokens = tokens.map((tok) => {
+                if (tok.type !== "code") return tok;
+                let v = tok.value;
+                v = v.replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null");
+                v = v.replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$-]*)(\s*:)/g, '$1"$2"$3');
+                v = v.replace(/,\s*([}\]])/g, "$1");
+                return { type: "code", value: v };
+            });
+            const stack = [];
+            for (const tok of cleanedTokens) {
+                if (tok.type !== "code") continue;
+                for (let k = 0; k < tok.value.length; k++) {
+                    const c = tok.value[k];
+                    if (c === "{") stack.push("}");
+                    else if (c === "[") stack.push("]");
+                    else if ((c === "}" || c === "]") && stack.length > 0 && stack[stack.length - 1] === c) stack.pop();
+                }
+            }
+            let rebuilt = cleanedTokens.map(t => t.value).join("");
+            if (stack.length > 0) {
+                rebuilt = rebuilt.replace(/,\s*$/, "");
+                while (stack.length > 0) rebuilt += stack.pop();
+            }
+            try { return JSON.parse(rebuilt); } catch { return null; }
+        }
+
+        async function repairJsonWithAI(raw) {
+            if (!navigator.onLine) {
+                throw new Error("You are offline. AI JSON repair requires an internet connection.");
+            }
+            const missingMsg = getMissingCredentialsMessage();
+            if (missingMsg) {
+                toggleSettingsModal(true);
+                throw new Error(missingMsg);
+            }
+            const req = buildApiRequest(getEffectiveRepairModel());
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: `Repair the following malformed JSON so that it is strictly valid JSON. Preserve all content and values unchanged. Return ONLY the raw, valid JSON without Markdown formatting or explanations:\n\n${raw}` }] }],
+                generationConfig: { responseMimeType: "application/json" }
+            };
+            const response = await fetchWithRetry(req.url, {
+                method: "POST",
+                headers: req.headers,
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            let repairedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            repairedText = repairedText.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
+            return JSON.parse(repairedText);
+        }
+
+        async function formatJsonInput() {
+            const raw = els.promptInput.value.trim();
+            if (!raw) { showToast("Please enter JSON to format first.", "info"); return; }
+            if (state.isRepairingJson) return;
+
+            // Step 1: Direct parse
+            try {
+                const parsed = JSON.parse(raw);
+                els.promptInput.value = JSON.stringify(parsed, null, 2);
+                analyzeInput();
+                showToast("JSON formatted cleanly.", "success");
+                return;
+            } catch {}
+
+            // Step 2: String-safe local tokenizer repair (works offline)
+            const locallyRepaired = attemptLocalJsonRepair(raw);
+            if (locallyRepaired !== null) {
+                els.promptInput.value = JSON.stringify(locallyRepaired, null, 2);
+                analyzeInput();
+                showToast("Broken JSON automatically repaired & formatted!", "success");
+                return;
+            }
+
+            // Step 3: AI fallback repair
+            state.isRepairingJson = true;
+            const formatLabel = els.formatJsonBtn.querySelector("span") || els.formatJsonBtn;
+            const prevLabel = formatLabel.textContent;
+            els.formatJsonBtn.disabled = true;
+            formatLabel.textContent = "Repairing JSON...";
+            try {
+                const aiRepaired = await repairJsonWithAI(raw);
+                els.promptInput.value = JSON.stringify(aiRepaired, null, 2);
+                analyzeInput();
+                showToast("JSON successfully repaired & formatted by AI!", "success");
+            } catch (err) {
+                showToast(`Could not repair JSON: ${err.message}`, "error");
+            } finally {
+                state.isRepairingJson = false;
+                els.formatJsonBtn.disabled = false;
+                formatLabel.textContent = prevLabel;
+                analyzeInput();
+            }
+        }
+
+        // =====================================================================
+        // 5. IMAGE GENERATION, OUTPUT & PERSISTENT HISTORY
+        // =====================================================================
+
+        async function generateImage() {
+            const rawPrompt = els.promptInput.value.trim();
+            if (!rawPrompt) {
+                showToast("Please enter a text prompt or JSON schema first.", "error");
+                els.promptInput.focus();
+                return;
+            }
+            if (state.isGenerating) return;
+
+            if (!navigator.onLine) {
+                showToast("You are currently offline. Reconnect to generate new images.", "error");
+                return;
+            }
+
+            const missingMsg = getMissingCredentialsMessage();
+            if (missingMsg) {
+                showToast(missingMsg, "error");
+                toggleSettingsModal(true);
+                return;
+            }
+
+            state.isGenerating = true;
+            state.abortController = new AbortController();
+            const activeModel = getEffectiveImageModel();
+            const startTime = performance.now();
+
+            els.generateBtn.disabled = true;
+            els.cancelGenerateBtn.classList.remove("hidden");
+            els.generateIcon.classList.add("hidden");
+            els.generateSpinner.classList.remove("hidden");
+            els.generateBtnText.textContent = "Generating...";
+            els.loadingSubtext.textContent = `Requesting ${activeModel}`;
+            els.modelTextWrapper.classList.add("hidden");
+            setOutputView("loading");
+
+            let finalPrompt = rawPrompt;
+            try {
+                JSON.parse(rawPrompt);
+                finalPrompt = `Generate an image strictly following this JSON specification:\n\n${rawPrompt}`;
+            } catch {}
+
+            const req = buildApiRequest(activeModel);
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: finalPrompt }] }],
+                generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+            };
+
+            try {
+                const response = await fetchWithRetry(req.url, {
+                    method: "POST",
+                    headers: req.headers,
+                    body: JSON.stringify(payload),
+                    signal: state.abortController.signal
+                });
+                const result = await response.json();
+                const parts = result?.candidates?.[0]?.content?.parts || [];
+                const imagePart = parts.find(p => p.inlineData && p.inlineData.data);
+                const textParts = parts.filter(p => typeof p.text === "string" && p.text.trim().length > 0);
+
+                if (!imagePart) {
+                    const fallbackText = textParts.map(p => p.text).join("\n");
+                    throw new Error(fallbackText ? `The model did not return an image: ${fallbackText}` : "The API did not return any image data. Please adjust your prompt and try again.");
+                }
+
+                const mimeType = imagePart.inlineData.mimeType || "image/png";
+                const dataUrl = `data:${mimeType};base64,${imagePart.inlineData.data}`;
+                const durationSec = ((performance.now() - startTime) / 1000).toFixed(1);
+                const modelText = textParts.map(p => p.text).join("\n").trim();
+                const now = new Date();
+
+                const item = {
+                    id: Date.now(),
+                    baseFileName: `gemini-${createFileStamp(now)}`,
+                    dataUrl,
+                    mimeType,
+                    prompt: rawPrompt,
+                    model: activeModel,
+                    modelText,
+                    durationSec,
+                    dimensions: null,
+                    timestamp: now
+                };
+
+                state.history.unshift(item);
+                await dbPutHistoryItem(item);
+                displayResult(item);
+                renderHistory();
+                updatePwaModalUI();
+                showToast("Image generated & saved offline!", "success");
+            } catch (error) {
+                if (error?.name === "AbortError") {
+                    if (state.currentItem) displayResult(state.currentItem);
+                    else setOutputView("empty");
+                    showToast("Generation canceled.", "info");
+                } else {
+                    els.errorMessage.textContent = error.message || "An unknown error occurred.";
+                    setOutputView("error");
+                    showToast("Error generating image.", "error");
+                }
+            } finally {
+                state.isGenerating = false;
+                state.abortController = null;
+                els.generateBtn.disabled = false;
+                els.cancelGenerateBtn.classList.add("hidden");
+                els.generateIcon.classList.remove("hidden");
+                els.generateSpinner.classList.add("hidden");
+                els.generateBtnText.textContent = "Generate Image";
+            }
+        }
+
+        function updateGenerationMeta(item) {
+            const formatLabel = item.mimeType.split("/")[1]?.toUpperCase() || "PNG";
+            const modelLabel = item.model || state.selectedModel;
+            const parts = [`${item.durationSec}s`, formatLabel];
+            if (item.dimensions) parts.push(item.dimensions);
+            parts.push(modelLabel);
+            els.generationMeta.textContent = parts.join(" · ");
+            els.generationMeta.classList.remove("hidden");
+        }
+
+        function displayResult(item) {
+            state.currentItem = item;
+            state.currentImageDataUrl = item.dataUrl;
+            state.currentMimeType = item.mimeType;
+            els.outputImage.src = item.dataUrl;
+            els.lightboxImage.src = item.dataUrl;
+            els.downloadBtn.disabled = false;
+            els.fullscreenBtn.disabled = false;
+            updateGenerationMeta(item);
+
+            if (item.modelText) {
+                els.modelTextOutput.textContent = item.modelText;
+                els.modelTextWrapper.classList.remove("hidden");
+            } else {
+                els.modelTextWrapper.classList.add("hidden");
+            }
+
+            if (item.prompt) {
+                els.usedPromptOutput.textContent = item.prompt;
+                let isJsonPrompt = false;
+                try { JSON.parse(item.prompt); isJsonPrompt = true; } catch { isJsonPrompt = false; }
+                els.usedPromptMeta.textContent = `${isJsonPrompt ? "JSON" : "Text"} · ${item.prompt.length.toLocaleString("en-US")} ${item.prompt.length === 1 ? "character" : "characters"}`;
+                els.usedPromptOutput.classList.toggle("font-mono", isJsonPrompt);
+                els.usedPromptOutput.classList.toggle("font-sans", !isJsonPrompt);
+                els.usedPromptWrapper.classList.remove("hidden");
+
+                const isLongPrompt = item.prompt.length > 350 || item.prompt.split(/\r\n|\r|\n/).length > 8;
+                els.togglePromptExpandBtn.classList.toggle("hidden", !isLongPrompt);
+                state.isPromptExpanded = false;
+                els.usedPromptOutput.classList.add("max-h-44");
+                els.usedPromptOutput.classList.remove("max-h-[70vh]");
+                els.togglePromptExpandBtn.textContent = "Expand";
+            } else {
+                els.usedPromptWrapper.classList.add("hidden");
+            }
+            setOutputView("result");
+        }
+
+        function resetOutputStage() {
+            state.currentItem = null;
+            state.currentImageDataUrl = null;
+            els.outputImage.removeAttribute("src");
+            els.lightboxImage.removeAttribute("src");
+            els.downloadBtn.disabled = true;
+            els.fullscreenBtn.disabled = true;
+            els.generationMeta.classList.add("hidden");
+            els.modelTextWrapper.classList.add("hidden");
+            els.usedPromptWrapper.classList.add("hidden");
+            setOutputView("empty");
+        }
+
+        function dataUrlToBlob(dataUrl, fallbackMime = "image/png") {
+            const [header, base64 = ""] = dataUrl.split(",");
+            const mimeMatch = header?.match(/data:([^;]+);/);
+            const mimeType = mimeMatch?.[1] || fallbackMime;
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return new Blob([bytes], { type: mimeType });
+        }
+
+        function downloadCurrentImage() {
+            if (!state.currentItem) return;
+            try {
+                const mime = state.currentItem.mimeType || "image/png";
+                const extMap = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+                const ext = extMap[mime] || mime.split("/")[1] || "png";
+                const baseName = state.currentItem.baseFileName || `gemini-${createFileStamp()}`;
+                const fileName = `${baseName}.${ext}`;
+                const blob = dataUrlToBlob(state.currentItem.dataUrl, mime);
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+                showToast(`Image saved (${fileName}).`, "success");
+            } catch (err) {
+                showToast(`Download failed: ${err.message}`, "error");
+            }
+        }
+
+        function downloadCurrentPromptFile() {
+            if (!state.currentItem?.prompt) return;
+            const promptText = state.currentItem.prompt;
+            let isJson = false;
+            try { JSON.parse(promptText); isJson = true; } catch { isJson = false; }
+            const baseName = state.currentItem.baseFileName || `gemini-${createFileStamp()}`;
+            const ext = isJson ? "json" : "txt";
+            const mime = isJson ? "application/json;charset=utf-8" : "text/plain;charset=utf-8";
+            downloadTextFile(`${baseName}.${ext}`, promptText, mime);
+            showToast(`Prompt saved (${baseName}.${ext}).`, "success");
+        }
+
+        function copyTextToClipboard(text) {
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.setAttribute("readonly", "");
+                ta.style.position = "fixed";
+                ta.style.top = "-9999px";
+                ta.style.left = "-9999px";
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand("copy");
+                document.body.removeChild(ta);
+                return ok;
+            } catch {
+                return false;
+            }
+        }
+
+        async function removeHistoryItem(id) {
+            state.history = state.history.filter(item => item.id !== id);
+            await dbDeleteHistoryItem(id);
+            if (state.currentItem && state.currentItem.id === id) {
+                if (state.history.length > 0) {
+                    displayResult(state.history[0]);
+                } else {
+                    resetOutputStage();
+                }
+            }
+            renderHistory();
+            updatePwaModalUI();
+            showToast("Image removed from history.", "info");
+        }
+
+        function renderHistory() {
+            if (state.history.length === 0) {
+                els.historySection.classList.add("hidden");
+                return;
+            }
+            els.historySection.classList.remove("hidden");
+            els.historyCount.textContent = `${state.history.length} ${state.history.length === 1 ? "image" : "images"}`;
+            els.historyGrid.innerHTML = "";
+
+            state.history.forEach((item) => {
+                const isActive = state.currentItem && state.currentItem.id === item.id;
+                const timeLabel = item.timestamp instanceof Date
+                    ? item.timestamp.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+                    : "";
+
+                const wrapper = document.createElement("div");
+                wrapper.className = "relative group shrink-0";
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.draggable = false;
+                btn.title = `${timeLabel ? timeLabel + " · " : ""}${item.model} · ${item.durationSec}s`;
+                btn.className = `relative block w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all focus:outline-none ${
+                    isActive
+                        ? "border-indigo-500 ring-2 ring-indigo-500/40 scale-[1.02]"
+                        : "border-slate-200 dark:border-zinc-800 hover:border-indigo-400 opacity-85 hover:opacity-100"
+                }`;
+
+                const img = document.createElement("img");
+                img.src = item.dataUrl;
+                img.alt = "History thumbnail";
+                img.draggable = false;
+                img.style.webkitUserDrag = "none";
+                img.className = "no-drag w-full h-full object-cover select-none pointer-events-none";
+
+                btn.appendChild(img);
+                btn.addEventListener("click", () => {
+                    displayResult(item);
+                    renderHistory();
+                });
+
+                // Individual delete button on thumbnail hover
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.title = "Delete from history";
+                delBtn.setAttribute("aria-label", "Delete image from history");
+                delBtn.className = "absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-500 text-white shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity";
+                delBtn.innerHTML = '<svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>';
+                delBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    removeHistoryItem(item.id);
+                });
+
+                wrapper.appendChild(btn);
+                wrapper.appendChild(delBtn);
+                els.historyGrid.appendChild(wrapper);
+            });
+        }
+
+        function toggleLightbox(show) {
+            if (show && state.currentImageDataUrl) {
+                els.lightboxImage.src = state.currentImageDataUrl;
+                els.lightboxModal.classList.remove("hidden");
+            } else {
+                els.lightboxModal.classList.add("hidden");
+            }
+        }
+
+        // =====================================================================
+        // 6. EVENT LISTENERS & INITIALIZATION
+        // =====================================================================
+
+        // Automatically persist pixel dimensions once image loads
+        on(els.outputImage, "load", () => {
+            if (!state.currentItem) return;
+            const w = els.outputImage.naturalWidth;
+            const h = els.outputImage.naturalHeight;
+            if (w && h && !state.currentItem.dimensions) {
+                state.currentItem.dimensions = `${w}×${h}px`;
+                updateGenerationMeta(state.currentItem);
+                dbPutHistoryItem(state.currentItem);
+            }
+        });
+
+        // Theme toggle (updates dark class + dynamic theme-color meta + manifest)
+        on(els.themeToggleBtn, "click", () => {
+            const isDark = els.html.classList.toggle("dark");
+            storageSet(STORAGE_KEYS.theme, isDark ? "dark" : "light");
+            updateThemeColorMeta();
+        });
+
+        // PWA Install & Network Events
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            state.pwa.deferredPrompt = e;
+            updateInstallButtons();
+            updatePwaModalUI();
+        });
+
+        window.addEventListener("appinstalled", () => {
+            state.pwa.isInstalled = true;
+            state.pwa.deferredPrompt = null;
+            updateInstallButtons();
+            updatePwaModalUI();
+            showToast("Gemini Image Studio installed!", "success");
+        });
+
+        window.addEventListener("online", () => updateNetworkUI(true));
+        window.addEventListener("offline", () => updateNetworkUI(true));
+
+        on(els.installAppBtn, "click", triggerInstallPrompt);
+        on(els.pwaModalInstallBtn, "click", triggerInstallPrompt);
+        on(els.openPwaModalBtn, "click", () => togglePwaModal(true));
+        on(els.closePwaModalBtn, "click", () => togglePwaModal(false));
+        on(els.pwaModal, "click", (e) => { if (e.target === els.pwaModal) togglePwaModal(false); });
+        on(els.downloadManifestBtn, "click", downloadStandaloneManifest);
+        on(els.downloadSwBtn, "click", downloadStandaloneServiceWorker);
+
+        // Model Switcher
+        els.modelSwitchButtons.forEach((btn) => {
+            on(btn, "click", () => {
+                if (state.isGenerating) {
+                    showToast("Cannot switch models while generation is in progress.", "info");
+                    return;
+                }
+                setSelectedModel(btn.dataset.model);
+            });
+        });
+
+        // Editor & Keyboard Shortcuts
+        on(els.promptInput, "input", analyzeInput);
+        on(els.promptInput, "keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                generateImage();
+                return;
+            }
+            if (e.key === "Tab") {
+                e.preventDefault();
+                const start = els.promptInput.selectionStart;
+                const end = els.promptInput.selectionEnd;
+                const val = els.promptInput.value;
+                els.promptInput.value = val.substring(0, start) + "  " + val.substring(end);
+                els.promptInput.selectionStart = els.promptInput.selectionEnd = start + 2;
+                analyzeInput();
+            }
+        });
+
+        on(els.copyInputBtn, "click", () => {
+            const val = els.promptInput.value;
+            if (!val.trim()) { showToast("The input field is empty.", "info"); return; }
+            const ok = copyTextToClipboard(val);
+            showToast(ok ? "Input copied." : "Copy failed.", ok ? "success" : "error");
+        });
+        on(els.formatJsonBtn, "click", formatJsonInput);
+        on(els.clearInputBtn, "click", () => { els.promptInput.value = ""; analyzeInput(); els.promptInput.focus(); });
+        on(els.sampleTextBtn, "click", () => { els.promptInput.value = SAMPLE_TEXT; analyzeInput(); showToast("Text sample loaded.", "info"); });
+        on(els.sampleJsonBtn, "click", () => { els.promptInput.value = SAMPLE_JSON; analyzeInput(); showToast("JSON schema sample loaded.", "info"); });
+        on(els.generateBtn, "click", generateImage);
+        on(els.cancelGenerateBtn, "click", () => { if (state.abortController) state.abortController.abort(); });
+        on(els.downloadBtn, "click", downloadCurrentImage);
+
+        on(els.togglePromptExpandBtn, "click", () => {
+            state.isPromptExpanded = !state.isPromptExpanded;
+            els.usedPromptOutput.classList.toggle("max-h-44", !state.isPromptExpanded);
+            els.usedPromptOutput.classList.toggle("max-h-[70vh]", state.isPromptExpanded);
+            els.togglePromptExpandBtn.textContent = state.isPromptExpanded ? "Collapse" : "Expand";
+        });
+        on(els.copyUsedPromptBtn, "click", () => {
+            if (!state.currentItem?.prompt) return;
+            const ok = copyTextToClipboard(state.currentItem.prompt);
+            showToast(ok ? "Used prompt copied." : "Copy failed.", ok ? "success" : "error");
+        });
+        on(els.downloadPromptFileBtn, "click", downloadCurrentPromptFile);
+        on(els.loadUsedPromptBtn, "click", () => {
+            if (!state.currentItem?.prompt) return;
+            els.promptInput.value = state.currentItem.prompt;
+            analyzeInput();
+            els.promptInput.focus();
+            showToast("Prompt loaded back into the editor.", "info");
+        });
+
+        on(els.clearHistoryBtn, "click", async () => {
+            state.history = [];
+            await dbClearHistory();
+            resetOutputStage();
+            renderHistory();
+            updatePwaModalUI();
+            showToast("Offline history cleared.", "info");
+        });
+
+        // Lightbox
+        on(els.fullscreenBtn, "click", () => toggleLightbox(true));
+        on(els.outputImage, "click", () => toggleLightbox(true));
+        on(els.closeLightboxBtn, "click", () => toggleLightbox(false));
+        on(els.lightboxModal, "click", (e) => { if (e.target === els.lightboxModal) toggleLightbox(false); });
+
+        // API Settings Modal
+        on(els.openSettingsBtn, "click", () => toggleSettingsModal(true));
+        on(els.closeSettingsBtn, "click", () => toggleSettingsModal(false));
+        on(els.settingsModal, "click", (e) => { if (e.target === els.settingsModal) toggleSettingsModal(false); });
+        els.providerSwitchButtons.forEach((btn) => {
+            on(btn, "click", () => setProviderUI(btn.dataset.provider));
+        });
+        els.locationChips.forEach((chip) => {
+            on(chip, "click", () => {
+                if (els.vertexLocationInput) {
+                    els.vertexLocationInput.value = chip.dataset.location;
+                    els.vertexLocationInput.focus();
+                }
+            });
+        });
+        on(els.copyGcloudCmdBtn, "click", () => {
+            const ok = copyTextToClipboard("gcloud auth print-access-token");
+            showToast(ok ? "CLI command copied." : "Copy failed.", ok ? "success" : "error");
+        });
+        els.toggleSecretButtons.forEach((btn) => {
+            on(btn, "click", () => {
+                const target = document.getElementById(btn.dataset.toggleSecret);
+                if (!target) return;
+                target.type = target.type === "password" ? "text" : "password";
+            });
+        });
+        on(els.saveSettingsBtn, "click", saveApiSettings);
+        on(els.clearCredentialsBtn, "click", clearSavedCredentials);
+
+        // Escape key closes any open modal
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+                toggleLightbox(false);
+                toggleSettingsModal(false);
+                togglePwaModal(false);
+            }
+        });
+
+        // Drag-and-Drop Protection & .json/.txt File Import
+        [els.outputImage, els.lightboxImage, els.historyGrid].forEach((el) => {
+            on(el, "dragstart", (e) => e.preventDefault());
+        });
+        window.addEventListener("dragover", (e) => e.preventDefault());
+        window.addEventListener("drop", (e) => {
+            if (e.target !== els.promptInput) e.preventDefault();
+        });
+        on(els.promptInput, "dragenter", () => {
+            els.promptInput.classList.add("ring-2", "ring-indigo-500/70", "border-indigo-500");
+        });
+        on(els.promptInput, "dragleave", () => {
+            els.promptInput.classList.remove("ring-2", "ring-indigo-500/70", "border-indigo-500");
+        });
+        on(els.promptInput, "drop", (e) => {
+            els.promptInput.classList.remove("ring-2", "ring-indigo-500/70", "border-indigo-500");
+            const dt = e.dataTransfer;
+            if (!dt) return;
+
+            const files = Array.from(dt.files || []);
+            const hasImageFile = files.some(file => file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+            const droppedText = dt.getData("text/plain") || "";
+            const droppedUri = dt.getData("text/uri-list") || "";
+            const isDataImage = droppedText.startsWith("data:image/") || droppedUri.startsWith("data:image/");
+
+            if (hasImageFile || isDataImage) {
+                e.preventDefault();
+                e.stopPropagation();
+                showToast("Images cannot be dropped into the text field.", "info");
+                return;
+            }
+
+            const textFile = files.find(f => f.type === "application/json" || f.type === "text/plain" || /\.(json|txt)$/i.test(f.name));
+            if (textFile) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (textFile.size > 2 * 1024 * 1024) {
+                    showToast("File is too large (max. 2 MB).", "error");
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    els.promptInput.value = String(reader.result || "");
+                    analyzeInput();
+                    showToast(`File "${textFile.name}" loaded.`, "success");
+                };
+                reader.readAsText(textFile);
+            }
+        });
+
+        // Startup Initialization
+        async function initApp() {
+            const savedTheme = storageGet(STORAGE_KEYS.theme);
+            if (savedTheme === "light") els.html.classList.remove("dark");
+            else if (savedTheme === "dark") els.html.classList.add("dark");
+
+            detectStandaloneMode();
+            attachDynamicManifest();
+            updateThemeColorMeta();
+            updateNetworkUI(false);
+            registerServiceWorker();
+
+            const savedProvider = storageGet(STORAGE_KEYS.provider);
+            if (savedProvider && PROVIDER_LABELS[savedProvider]) {
+                state.apiConfig.provider = savedProvider;
+            }
+            state.apiConfig.vertexProjectId = storageGet(STORAGE_KEYS.vertexProjectId) || "";
+            state.apiConfig.vertexLocation = storageGet(STORAGE_KEYS.vertexLocation) || "global";
+            state.apiConfig.vertexAccessToken = storageGet(STORAGE_KEYS.vertexAccessToken) || "";
+            state.apiConfig.vertexExpressKey = storageGet(STORAGE_KEYS.vertexExpressKey) || "";
+            state.apiConfig.geminiApiKey = storageGet(STORAGE_KEYS.geminiApiKey) || "";
+            state.apiConfig.customModel = storageGet(STORAGE_KEYS.customModel) || "";
+            state.apiConfig.repairModel = storageGet(STORAGE_KEYS.repairModel) || DEFAULT_REPAIR_MODEL;
+
+            const savedModel = storageGet(STORAGE_KEYS.model);
+            setSelectedModel(AVAILABLE_MODELS.includes(savedModel) ? savedModel : state.selectedModel, true);
+            updateHeaderStatus();
+
+            const savedDraft = storageGet(STORAGE_KEYS.draft);
+            if (savedDraft && els.promptInput) els.promptInput.value = savedDraft;
+            analyzeInput();
+
+            // Load persistent offline history from IndexedDB
+            const storedHistory = await dbGetAllHistory();
+            if (storedHistory.length > 0) {
+                state.history = storedHistory;
+                displayResult(state.history[0]);
+                renderHistory();
+            }
+            updatePwaModalUI();
+        }
+
+        initApp();
+    </script>
+</body>
+</html>
